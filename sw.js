@@ -15,7 +15,11 @@ self.addEventListener("push", (e) => {
 // Tapping an alert opens the app on the right tab (and the right chat).
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
+  const u = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin);
+  // Point community alerts at the exact post: "#community-2" + tag "post-57" -> "#community-2-m57"
+  const t = /^(post|prayer|reply|mention)-(\d+)$/.exec(e.notification.tag || "");
+  if (t && /^#community-\d+$/.test(u.hash)) u.hash = u.hash + "-m" + t[2];
+  const url = u.href;
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const c = all.find((w) => w.url.startsWith(self.location.origin));
