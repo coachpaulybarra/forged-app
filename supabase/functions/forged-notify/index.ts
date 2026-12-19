@@ -158,9 +158,14 @@ async function approvedIds(exclude?: number) {
 // ---------- Brotherhood alerts (phone only) ----------
 // A member's new post in a non-prayer chat buzzes the admins (Coach Paul).
 async function postAlert(messageId: number) {
-  const { data: msg } = await db.from("messages").select("*, channels(name,instant)").eq("id", messageId).maybeSingle();
+  const { data: msg } = await db.from("messages").select("*, channels(name,instant,admin_only)").eq("id", messageId).maybeSingle();
   if (!msg || msg.parent_id || !msg.channel_id || msg.channels?.instant) return { pushed: 0, reason: "not a new chat post" };
   if (msg.released === false) return { pushed: 0, reason: "scheduled, not live yet" };
+  // A new worksheet (admin-only chat) buzzes every approved man.
+  if (msg.channels?.admin_only) {
+    const label = msg.attach_name ? msg.attach_name.replace(/\.pdf$/i, "") : (msg.body || "Open it in the app");
+    return { pushed: await pushSafe(await approvedIds(msg.member_id), { title: `📄 New in ${msg.channels?.name || "Worksheets"}`, body: label, url: `/#community-${msg.channel_id}`, tag: `post-${msg.id}` }) };
+  }
   const { data: admins } = await db.from("members").select("id").eq("role", "admin").eq("status", "approved");
   const tagged = new Set((msg.mentions || []) as number[]);
   const ids = (admins || []).map((a) => a.id).filter((id) => id !== msg.member_id && !tagged.has(id));
