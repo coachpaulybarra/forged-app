@@ -199,14 +199,16 @@ async function dmReportAlert(reportId: number) {
 
 // ---------- daily digest ----------
 async function buildDigest(since: string) {
-  const [{ data: msgs }, { data: teach }, { data: evNew }, { data: upcoming }] = await Promise.all([
-    db.from("messages").select("member_name,body,created_at,channel_id,teaching_id,channels(name,instant),teachings(title)").gt("created_at", since).eq("released", true).order("created_at"),
+  let [{ data: msgs }, { data: teach }, { data: evNew }, { data: upcoming }] = await Promise.all([
+    db.from("messages").select("member_name,body,created_at,channel_id,teaching_id,channels(name,instant,private),teachings(title)").gt("created_at", since).eq("released", true).order("created_at"),
     db.from("teachings").select("title,description,kind").gt("created_at", since).order("created_at"),
     db.from("events").select("title,event_date,start_time,location").gt("created_at", since).order("event_date"),
     db.from("events").select("title,event_date,start_time,location")
       .gte("event_date", new Date().toISOString().slice(0, 10))
       .lte("event_date", new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)).order("event_date"),
   ]);
+  // Private chats (Discipleship) never go out in the group email.
+  msgs = (msgs || []).filter((m: any) => !m.channels?.private);
   const chat = (msgs || []).filter((m: any) => m.channel_id && !m.channels?.instant);
   const prayerCount = (msgs || []).filter((m: any) => m.channel_id && m.channels?.instant).length;
   const talk = (msgs || []).filter((m: any) => m.teaching_id);
