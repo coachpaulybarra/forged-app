@@ -281,6 +281,26 @@ async function digestTest(adminEmail: string) {
 }
 
 // ---------- @mentions ----------
+// @everyone (admins only; the database clears it for anyone else). Phone alert to every man who can see the post.
+async function everyone(messageId: number) {
+  const { data: msg } = await db.from("messages").select("*, channels(name,private)").eq("id", messageId).maybeSingle();
+  if (!msg || !msg.mention_all) return { pushed: 0 };
+  if (msg.released === false) return { pushed: 0, reason: "scheduled, not live yet" };
+  let ids = await approvedIds(msg.member_id);
+  if (msg.channels?.private) {
+    const [{ data: cm }, { data: ad }] = await Promise.all([
+      db.from("channel_members").select("member_id").eq("channel_id", msg.channel_id),
+      db.from("members").select("id").eq("role", "admin").eq("status", "approved"),
+    ]);
+    const ok = new Set([...(cm || []).map((x: any) => x.member_id), ...(ad || []).map((x: any) => x.id)]);
+    ids = ids.filter((id) => ok.has(id));
+  }
+  const who = first(msg.member_name || "Coach Paul");
+  const where = msg.channels?.name ? ` in ${msg.channels.name}` : "";
+  const body = (msg.body || "").replace(/(^|\s)@everyone\b/gi, " ").replace(/\s+/g, " ").trim() || "Open FORGED to see it.";
+  return { pushed: await pushSafe(ids, { title: `📣 ${who}${where}`, body: clip(body, 180), url: msg.channel_id ? `/#community-${msg.channel_id}` : "/#teachings", tag: `mention-${msg.id}` }) };
+}
+
 async function mention(messageId: number) {
   const { data: msg } = await db.from("messages").select("*, channels(name,instant), teachings(title)").eq("id", messageId).maybeSingle();
   if (!msg || !(msg.mentions || []).length) return { sent: 0 };
@@ -432,6 +452,7 @@ Deno.serve(async (req) => {
     switch (job.kind) {
       case "prayer": return reply(await prayer(pl.message_id));
       case "mention": return reply(await mention(pl.message_id));
+      case "everyone": return reply(await everyone(pl.message_id));
       case "post": return reply(await postAlert(pl.message_id));
       case "reply": return reply(await replyAlert(pl.message_id));
       case "dm": return reply(await dmAlert(pl.message_id));
